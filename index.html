@@ -251,6 +251,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
     <div class="today" id="todayT"></div>
     <div id="countBox"></div>
     <div id="stageProg"></div>
+    <div id="bkRemind"></div>
     <div id="tourHome"></div>
     <h2>Prochaines échéances</h2>
     <div id="echList"></div>
@@ -922,7 +923,11 @@ $('bagReset').addEventListener('click',()=>{S.bag.forEach(b=>b.done=false);save(
 $('notes').addEventListener('input',e=>{S.notes=e.target.value;save()});
 $('dar').addEventListener('click',()=>{const n=$('notes'),tpl=(n.value&&!n.value.endsWith('\n')?'\n\n':'')+`Cible : \nDonnées : \nActions : \nRésultats : \n`;n.value+=tpl;S.notes=n.value;save();n.focus()});
 $('shareCopy').addEventListener('click',()=>copy($('share').value,'Planning copié, colle-le dans WhatsApp'));
-$('bkCopy').addEventListener('click',()=>{const code='TITA1:'+btoa(unescape(encodeURIComponent(JSON.stringify(S))));copy(code,'Code de sauvegarde copié')});
+function bkDo(){const code='TITA1:'+btoa(unescape(encodeURIComponent(JSON.stringify(S))));copy(code,'Code de sauvegarde copié : colle-le dans une note ou un message à toi-même');S.bkAt=Date.now();save();renderBk()}
+function renderBk(){const el=$('bkRemind');if(!el)return;if(!S.bkAt){S.bkAt=Date.now();save()}const d=Math.floor((Date.now()-S.bkAt)/864e5);
+  el.innerHTML=d>=14?`<div class="card" style="margin-top:12px;border-left:4px solid var(--rose)"><h3>Petite sauvegarde ?</h3><p class="hint" style="margin:0 0 10px">Ta dernière sauvegarde date de ${d} jours. Un geste, et rien ne se perd, même si tu changes de téléphone.</p><button class="pri" id="bkHome" style="width:100%">Copier mon code de sauvegarde</button></div>`:''}
+$('bkCopy').addEventListener('click',bkDo);
+$('bkRemind').addEventListener('click',e=>{if(e.target.id==='bkHome')bkDo()});
 $('bkRestore').addEventListener('click',()=>{
   const t=$('bkIn').value.trim();if(!t.startsWith('TITA1:')){toast('Ce code ne ressemble pas à une sauvegarde');return}
   try{const d=JSON.parse(decodeURIComponent(escape(atob(t.slice(6)))));if(!d||typeof d!=='object'||!d.plan)throw 0;S=Object.assign(fresh(),d);S.first=false;applyDur();save();$('bkIn').value='';renderAll();toast('Données restaurées')}
@@ -1235,7 +1240,7 @@ $('lockForgot').addEventListener('click',e=>{
 
 
 /* ---------- Idées pour l'appli ---------- */
-const APPV='5';
+const APPV='6';
 function ideaMsg(){
   const t=$('ideaTxt').value.trim();if(!t)return null;
   const d=new Date();
@@ -1261,7 +1266,7 @@ function go(v,push){if(!VIEWS.includes(v))v='home';
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)go(b.dataset.v,true)});
 window.addEventListener('hashchange',()=>go(location.hash.slice(1)));
 
-function renderAll(){today=getToday();if(!tDay)tDay=iso(today);renderHome();renderPlan();renderStage();renderPat();renderNotes();renderTips();renderSec();renderIdeas()}
+function renderAll(){today=getToday();if(!tDay)tDay=iso(today);renderHome();renderBk();renderPlan();renderStage();renderPat();renderNotes();renderTips();renderSec();renderIdeas()}
 
 /* nouveau mot quand elle revient après un moment */
 let hiddenAt=0;
@@ -1274,6 +1279,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('pagehide',()=>{flushSave()});
 
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
 renderAll();calc();newQ();go(location.hash.slice(1));renderMeds();
 if(locked)showLock();else if(S.first)showWelcome();else showLoveOverlay();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
