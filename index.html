@@ -6,10 +6,60 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tita">
 <meta name="theme-color" content="#1d4e79">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://xdxrbcgomzrqfuebgnnv.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Infirmière Tita</title>
+<script>window.__V='7'</script>
+<script>
+/* Signalement : erreurs envoyées toutes seules + message libre, même si l'appli plante.
+   Aucune donnée personnelle ni patient : seulement le texte écrit, la version et le type de téléphone.
+   Sans réseau, le message attend sur le téléphone et part dès que le réseau revient. */
+(function(){
+  var URLS='https://xdxrbcgomzrqfuebgnnv.supabase.co/rest/v1/rpc/signaler',KEY='sb_publishable_NqC4VFUK2CQgmuEE6QZbxg_htM5PQAk';
+  var APP='tita',Q=APP+'-signal-file',TITRE='Un souci avec l’appli ?',DEST='ton mari le recevra',busy=false,nErr=0;
+  function info(){return{v:String(window.__V||'?'),ua:navigator.userAgent.slice(0,200),page:(location.hash||'#').slice(0,40),ecran:screen.width+'x'+screen.height,reseau:navigator.onLine,heure:new Date().toString().slice(0,33)}}
+  function file(){try{return JSON.parse(localStorage.getItem(Q)||'[]')}catch(e){return[]}}
+  function garde(a){try{localStorage.setItem(Q,JSON.stringify(a.slice(-20)))}catch(e){}}
+  function vide(){
+    if(busy||!navigator.onLine)return;var a=file();if(!a.length)return;busy=true;
+    fetch(URLS,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(a[0]),keepalive:true})
+      .then(function(r){busy=false;if(r.ok||r.status<500){garde(file().slice(1));vide()}},function(){busy=false});
+  }
+  function signaler(genre,qui,msg){var a=file();a.push({p_app:APP,p_genre:genre,p_qui:String(qui||'').slice(0,40),p_message:String(msg).slice(0,2000),p_info:info()});garde(a);vide()}
+  window.addEventListener('online',vide);setTimeout(vide,3000);
+  function auto(m){if(!m||/^Script error\.?$/i.test(m)||nErr>=5)return;nErr++;signaler('erreur','',m)}
+  window.addEventListener('error',function(e){if(e&&e.message)auto(e.message+(e.filename?' @'+String(e.filename).split('/').pop()+':'+e.lineno:''))});
+  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;auto('Promesse : '+(r&&(r.message||r)||'?'))});
+
+  function ui(qui,panne){
+    var old=document.getElementById('sigBox');if(old)old.remove();
+    var d=document.createElement('div');d.id='sigBox';
+    d.setAttribute('style','position:fixed;inset:0;z-index:2147483000;background:rgba(10,20,40,.75);display:flex;align-items:center;justify-content:center;padding:18px;font:16px/1.45 system-ui,sans-serif');
+    d.innerHTML='<div style="background:#fff;color:#14233a;border-radius:20px;padding:22px 20px 18px;max-width:440px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.35)">'
+      +'<div style="font:700 22px system-ui;margin-bottom:6px">'+(panne?'Oups, l’appli a un souci':TITRE)+'</div>'
+      +'<p style="margin:0 0 10px;color:#4a5b70;font-size:15px">'+(panne?'Ce n’est pas ta faute. ':'')+'Écris ce qui se passe : '+DEST+' directement.</p>'
+      +'<textarea id="sigTxt" maxlength="2000" style="width:100%;box-sizing:border-box;min-height:120px;font:16px system-ui;border:1px solid #cdd6e2;border-radius:12px;padding:10px;color:#14233a;background:#fff" placeholder="Ex. quand je touche Planning, l’écran reste blanc"></textarea>'
+      +'<p style="margin:6px 0 12px;color:#6b7a8c;font-size:13px">Pas de nom de patient dans ce message.</p>'
+      +'<button id="sigGo" style="width:100%;min-height:48px;border:0;border-radius:12px;background:#ff6f91;color:#fff;font:700 17px system-ui">Envoyer</button>'
+      +'<button id="sigNo" style="width:100%;min-height:44px;border:0;border-radius:12px;background:#eef2f7;color:#14233a;font:16px system-ui;margin-top:8px">'+(panne?'Réessayer':'Annuler')+'</button>'
+      +'<p id="sigOk" role="status" style="margin:10px 0 0;text-align:center;font-weight:600;color:#1f8a5b;min-height:1.4em"></p></div>';
+    document.body.appendChild(d);
+    var t=document.getElementById('sigTxt');setTimeout(function(){t.focus()},60);
+    document.getElementById('sigNo').onclick=function(){if(panne)location.reload();else d.remove()};
+    document.getElementById('sigGo').onclick=function(){
+      var v=t.value.trim();if(!v){t.focus();return}
+      signaler('message',qui,v);t.value='';
+      document.getElementById('sigOk').textContent=navigator.onLine?'Message envoyé ❤':'Pas de réseau : il partira tout seul dès que le réseau revient.';
+      setTimeout(function(){if(!panne)d.remove()},2200);
+    };
+  }
+  window.signalerProbleme=function(qui){ui(qui,false)};
+  window.signalerAuto=signaler;
+  /* Si l'appli n'a pas démarré au bout de 6 s : écran de secours + alerte automatique */
+  window.addEventListener('load',function(){setTimeout(function(){if(!window.__appOk){signaler('erreur','','Démarrage impossible (écran : '+(document.body.innerText||'').replace(/\s+/g,' ').slice(0,80)+')');ui('',true)}},6000)});
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -259,7 +309,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
       <summary>Mes mots gardés</summary>
       <div id="favs"></div>
     </details>
-    <button id="homeIdea" style="width:100%;margin-top:4px">Une idée pour mon appli ?</button>
+    <button id="homeSos" class="rose" style="width:100%;margin-top:4px">Un souci avec l’appli ? Préviens ton mari</button>
+    <button id="homeIdea" style="width:100%;margin-top:8px">Une idée pour mon appli ?</button>
   </section>
 
   <!-- PLANNING -->
@@ -488,7 +539,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
         <label style="grid-column:1/-1">Ton idée<textarea id="ideaTxt" style="min-height:110px" placeholder="Ex. pouvoir noter la glycémie avant et après le repas…"></textarea></label>
       </div>
       <p class="hint">Pas d’information sur un patient dans ce message.</p>
-      <button class="rose" id="ideaSend" style="margin-top:8px;width:100%">Envoyer sur WhatsApp</button>
+      <button class="rose" id="ideaDirect" style="margin-top:8px;width:100%">Envoyer directement à mon mari</button>
+      <button id="ideaSend" style="margin-top:8px;width:100%">Envoyer sur WhatsApp</button>
       <button id="ideaCopy" style="margin-top:8px;width:100%">Copier le message</button>
     </div>
     <div id="ideaList"></div>
@@ -1240,7 +1292,7 @@ $('lockForgot').addEventListener('click',e=>{
 
 
 /* ---------- Idées pour l'appli ---------- */
-const APPV='6';
+const APPV='7';
 function ideaMsg(){
   const t=$('ideaTxt').value.trim();if(!t)return null;
   const d=new Date();
@@ -1254,6 +1306,8 @@ function renderIdeas(){
 $('ideaSend').addEventListener('click',()=>{const o=ideaMsg();if(!o){toast('Écris d’abord ton idée');return}
   const a=document.createElement('a');a.href='https://wa.me/?text='+encodeURIComponent(o.msg);a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();
   keepIdea(o);toast('Choisis ton mari dans WhatsApp et envoie ❤')});
+$('ideaDirect').addEventListener('click',()=>{const o=ideaMsg();if(!o){toast('Écris d’abord ton idée');return}if(window.signalerAuto)window.signalerAuto('message','Tita',o.msg);keepIdea(o);toast(navigator.onLine?'Envoyé à ton mari ❤':'Pas de réseau : ça partira tout seul dès qu’il revient')});
+$('homeSos').addEventListener('click',()=>{if(window.signalerProbleme)window.signalerProbleme('Tita');else go('notes',true)});
 $('ideaCopy').addEventListener('click',()=>{const o=ideaMsg();if(!o){toast('Écris d’abord ton idée');return}copy(o.msg,'Message copié : colle-le dans WhatsApp');keepIdea(o)});
 $('homeIdea').addEventListener('click',()=>{go('notes',true);setTimeout(()=>{const el=$('ideaBox');el.scrollIntoView({block:'center'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')},60)});
 
@@ -1283,6 +1337,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().
 renderAll();calc();newQ();go(location.hash.slice(1));renderMeds();
 if(locked)showLock();else if(S.first)showWelcome();else showLoveOverlay();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+window.__appOk=true;
 }
 </script>
 </body>
