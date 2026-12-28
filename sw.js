@@ -1,5 +1,5 @@
 // Hors ligne : la page vient du réseau si possible (4 s max), sinon de la copie gardée sur le téléphone.
-const C='tita-v6';
+const C='tita-v7';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable.png'];
 const WAIT=4000;
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting()))});

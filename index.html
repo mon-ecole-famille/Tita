@@ -10,7 +10,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Infirmière Tita</title>
-<script>window.__V='7'</script>
+<script>window.__V='8'</script>
 <script>
 /* Signalement : erreurs envoyées toutes seules + message libre, même si l'appli plante.
    Aucune donnée personnelle ni patient : seulement le texte écrit, la version et le type de téléphone.
@@ -325,6 +325,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
     <div class="pal" id="pal"></div>
     <p class="hint">Choisis un poste, puis touche les jours pour le poser. « Gomme » pour effacer.</p>
     <button id="printPlan" style="margin-top:10px;width:100%">Imprimer le planning du mois</button>
+    <button id="icsPlan" style="margin-top:8px;width:100%">Mettre ce mois dans mon agenda</button>
+    <p class="hint">Crée un fichier : ouvre-le pour ajouter tes postes à l’agenda du téléphone, avec un rappel la veille à 20 h. Si ton planning change, refais-le et vérifie les anciens postes dans l’agenda.</p>
     <h2 id="hTitle">Heures du mois</h2>
     <div class="stats" id="stats"></div>
     <h3 style="margin-top:16px">Par semaine</h3>
@@ -521,14 +523,21 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
     <h2>Mon planning à envoyer</h2>
     <p class="hint" style="margin:-4px 0 8px">Le mois affiché dans Planning, prêt pour WhatsApp.</p>
     <textarea id="share" readonly style="min-height:110px"></textarea>
-    <button class="pri" id="shareCopy" style="margin-top:8px;width:100%">Copier mon planning</button>
+    <button class="pri" id="shareSend" style="margin-top:8px;width:100%">Envoyer mon planning</button>
+    <button id="shareCopy" style="margin-top:8px;width:100%">Copier mon planning</button>
 
     <h2>Sauvegarde</h2>
-    <p class="hint" style="margin:-4px 0 8px">Tes données restent sur ce téléphone. Copie ce code de temps en temps (dans une note ou un message à toi-même) pour ne rien perdre.</p>
-    <button id="bkCopy" style="width:100%">Copier mon code de sauvegarde</button>
+    <p class="hint" style="margin:-4px 0 8px">Tes données restent sur ce téléphone. Enregistre un fichier de temps en temps (sur ton Drive par exemple) pour ne rien perdre.</p>
+    <button class="pri" id="bkFile" style="width:100%">Enregistrer ma sauvegarde</button>
+    <button id="bkOpen" style="margin-top:8px;width:100%">Restaurer depuis un fichier</button>
+    <input type="file" id="bkPick" accept=".txt,text/plain" hidden aria-label="Fichier de sauvegarde">
+    <details style="margin-top:12px">
+      <summary>Autre moyen : le code à copier</summary>
+    <button id="bkCopy" style="width:100%;margin-top:10px">Copier mon code de sauvegarde</button>
     <textarea id="bkIn" placeholder="Colle ici un code de sauvegarde pour tout restaurer" style="min-height:70px;margin-top:10px"></textarea>
     <button id="bkRestore" style="margin-top:8px;width:100%">Restaurer</button>
-    <p class="hint">Le code de sauvegarde contient tes données en clair : ne l'envoie à personne.</p>
+    </details>
+    <p class="hint">Le fichier et le code contiennent tes données en clair : ne les envoie à personne.</p>
 
     <h2 id="ideaTitle">Une idée pour mon appli ?</h2>
     <p class="hint" style="margin:-4px 0 8px">Écris ce que tu aimerais changer ou ajouter. Ton message part sur WhatsApp vers ton mari, et il le fera réaliser.</p>
@@ -974,17 +983,46 @@ $('bagF').addEventListener('submit',e=>{e.preventDefault();const t=$('bagI').val
 $('bagReset').addEventListener('click',()=>{S.bag.forEach(b=>b.done=false);save();renderNotes()});
 $('notes').addEventListener('input',e=>{S.notes=e.target.value;save()});
 $('dar').addEventListener('click',()=>{const n=$('notes'),tpl=(n.value&&!n.value.endsWith('\n')?'\n\n':'')+`Cible : \nDonnées : \nActions : \nRésultats : \n`;n.value+=tpl;S.notes=n.value;save();n.focus()});
+$('shareSend').addEventListener('click',async()=>{const text=$('share').value;
+  if(!navigator.share){copy(text,'Planning copié, colle-le dans WhatsApp');return}
+  try{await navigator.share({text})}catch(e){if(e.name!=='AbortError')copy(text,'Planning copié, colle-le dans WhatsApp')}});
+function download(name,type,text){const u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+/* Agenda : heures locales, un identifiant fixe par jour, rappel la veille à 20 h */
+function makeIcs(){
+  const stamp=new Date().toISOString().replace(/[-:]|\.\d+/g,''),out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Tita//Planning//FR','CALSCALE:GREGORIAN','METHOD:PUBLISH'];let n=0;
+  for(const {dt,k} of monthDays()){const t=k&&P[k]&&/^(\d\d):(\d\d)–(\d\d):(\d\d)$/.exec(P[k].h);if(!t)continue;n++;
+    const end=new Date(dt);if(t[3]+t[4]<=t[1]+t[2])end.setDate(end.getDate()+1);
+    const day=d=>iso(d).replace(/-/g,'');
+    out.push('BEGIN:VEVENT','UID:tita-'+iso(dt)+'@planning-tita','DTSTAMP:'+stamp,'DTSTART:'+day(dt)+'T'+t[1]+t[2]+'00','DTEND:'+day(end)+'T'+t[3]+t[4]+'00','SUMMARY:'+P[k].n,
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Demain : '+P[k].n,'TRIGGER:-PT'+(+t[1]*60+ +t[2]+240)+'M','END:VALARM','END:VEVENT')}
+  out.push('END:VCALENDAR','');return{n,text:out.join('\r\n')};
+}
+$('icsPlan').addEventListener('click',()=>{const c=makeIcs();if(!c.n){toast('Aucun poste à ajouter ce mois-ci');return}
+  download('planning-tita-'+iso(cur).slice(0,7)+'.ics','text/calendar;charset=utf-8',c.text);toast('Fichier créé : ouvre-le pour l’ajouter')});
 $('shareCopy').addEventListener('click',()=>copy($('share').value,'Planning copié, colle-le dans WhatsApp'));
-function bkDo(){const code='TITA1:'+btoa(unescape(encodeURIComponent(JSON.stringify(S))));copy(code,'Code de sauvegarde copié : colle-le dans une note ou un message à toi-même');S.bkAt=Date.now();save();renderBk()}
+const bkCode=()=>'TITA1:'+btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+async function bkSaveFile(){const name='sauvegarde-tita-'+iso(new Date())+'.txt',code=bkCode();let done=false;
+  try{const file=new File([code],name,{type:'text/plain'});
+    if(/Android|iPhone|iPad/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});done=true}}
+  catch(e){if(e.name==='AbortError')return}
+  if(!done)download(name,'text/plain',code);
+  S.bkAt=Date.now();save();renderBk();toast('Sauvegarde créée : garde bien le fichier')}
+function bkDo(){const code=bkCode();copy(code,'Code de sauvegarde copié : colle-le dans une note ou un message à toi-même');S.bkAt=Date.now();save();renderBk()}
 function renderBk(){const el=$('bkRemind');if(!el)return;if(!S.bkAt){S.bkAt=Date.now();save()}const d=Math.floor((Date.now()-S.bkAt)/864e5);
-  el.innerHTML=d>=14?`<div class="card" style="margin-top:12px;border-left:4px solid var(--rose)"><h3>Petite sauvegarde ?</h3><p class="hint" style="margin:0 0 10px">Ta dernière sauvegarde date de ${d} jours. Un geste, et rien ne se perd, même si tu changes de téléphone.</p><button class="pri" id="bkHome" style="width:100%">Copier mon code de sauvegarde</button></div>`:''}
+  el.innerHTML=d>=14?`<div class="card" style="margin-top:12px;border-left:4px solid var(--rose)"><h3>Petite sauvegarde ?</h3><p class="hint" style="margin:0 0 10px">Ta dernière sauvegarde date de ${d} jours. Un geste, et rien ne se perd, même si tu changes de téléphone.</p><button class="pri" id="bkHome" style="width:100%">Enregistrer ma sauvegarde</button></div>`:''}
 $('bkCopy').addEventListener('click',bkDo);
-$('bkRemind').addEventListener('click',e=>{if(e.target.id==='bkHome')bkDo()});
-$('bkRestore').addEventListener('click',()=>{
-  const t=$('bkIn').value.trim();if(!t.startsWith('TITA1:')){toast('Ce code ne ressemble pas à une sauvegarde');return}
-  try{const d=JSON.parse(decodeURIComponent(escape(atob(t.slice(6)))));if(!d||typeof d!=='object'||!d.plan)throw 0;S=Object.assign(fresh(),d);S.first=false;applyDur();save();$('bkIn').value='';renderAll();toast('Données restaurées')}
-  catch(e){toast('Code illisible, vérifie qu’il est complet')}
-});
+$('bkRemind').addEventListener('click',e=>{if(e.target.id==='bkHome')bkSaveFile()});
+$('bkFile').addEventListener('click',bkSaveFile);
+function bkLoad(t,ask){
+  t=t.trim();if(!t.startsWith('TITA1:')){toast('Ce code ne ressemble pas à une sauvegarde');return}
+  try{const d=JSON.parse(decodeURIComponent(escape(atob(t.slice(6)))));if(!d||typeof d!=='object'||!d.plan)throw 0;
+    if(ask&&!confirm('Remplacer tout ce qui est dans l’appli par cette sauvegarde ?'))return;
+    S=Object.assign(fresh(),d);S.first=false;applyDur();save();$('bkIn').value='';renderAll();toast('Données restaurées')}
+  catch(e){toast('Sauvegarde illisible, vérifie qu’elle est complète')}
+}
+$('bkRestore').addEventListener('click',()=>bkLoad($('bkIn').value));
+$('bkOpen').addEventListener('click',()=>$('bkPick').click());
+$('bkPick').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{bkLoad(await f.text(),true)}catch(x){toast('Fichier illisible')}e.target.value=''});
 
 
 /* ---------- Tournée & patients ---------- */
@@ -1142,7 +1180,7 @@ const TIPS={
  pat:'<b>Astuce :</b> crée un patient avec ses initiales, ajoute ses visites, puis touche son nom pour ouvrir sa fiche. Protège ces données avec un code (Notes › Sécurité).',
  med:'<b>Astuce :</b> tape le nom commercial ou la molécule, même mal écrit : « dolipran », « lovenox », « anticoagulant ». Puis « Fiche officielle » pour vérifier.',
  calc:'<b>Astuce :</b> les résultats se calculent pendant que tu tapes. Plus bas : l’entraînement et le mémo (constantes, Glasgow, hypoglycémie, AES…).',
- notes:'<b>Astuce :</b> copie ton code de sauvegarde de temps en temps et garde-le en lieu sûr. Dans « Sécurité », tu peux protéger l’appli par un code.'
+ notes:'<b>Astuce :</b> enregistre ta sauvegarde de temps en temps et garde le fichier en lieu sûr. Dans « Sécurité », tu peux protéger l’appli par un code.'
 };
 function renderTips(){document.querySelectorAll('[data-tip]').forEach(el=>{const k=el.dataset.tip;if(S.tips[k]||!TIPS[k]){el.style.display='none';el.innerHTML='';return}
   el.style.display='';el.innerHTML=`<span>${TIPS[k]}</span><button data-tipclose="${k}" aria-label="Masquer l’astuce">OK</button>`})}
@@ -1166,7 +1204,8 @@ const TOOLS=[
  ['Mes échéances','echeances dates msp memoire diplome','stage','echEdit'],
  ['Sac de stage','sac affaires checklist','notes','bag'],
  ['Planning à envoyer','envoyer whatsapp partager planning','notes','share'],
- ['Sauvegarde','sauvegarde restaurer code donnees','notes','bkCopy'],
+ ['Planning dans l’agenda','agenda calendrier rappel exporter planning','plan','icsPlan'],
+ ['Sauvegarde','sauvegarde restaurer code fichier donnees','notes','bkFile'],
  ['Sécurité et code','securite code verrou pin proteger','notes','secTitle'],
  ['Médicaments','medicaments medoc fiche dci','med','mQ'],
  ['Une idée pour mon appli','idee amelioration suggestion demande bug probleme nouvelle fonction','notes','ideaTitle']
@@ -1249,7 +1288,7 @@ function renderSec(){
     box.innerHTML=`<p style="margin:0 0 8px">Protège l’appli (et les données de tes patients) avec un code de 4 à 6 chiffres. Les données seront chiffrées sur le téléphone.</p>
     <div class="f2"><label>Nouveau code<input id="pin1" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label><label>Confirmer<input id="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label></div>
     <button class="pri" id="secOn" style="margin-top:10px;width:100%">Activer le code</button>
-    <p class="hint">Important : si tu oublies ce code, tes données ne pourront pas être récupérées. Copie d’abord ton code de sauvegarde.</p>`;
+    <p class="hint">Important : si tu oublies ce code, tes données ne pourront pas être récupérées. Enregistre d’abord ta sauvegarde.</p>`;
   }
 }
 let secOffArm=0;
@@ -1286,13 +1325,13 @@ $('lockF').addEventListener('submit',async e=>{e.preventDefault();
 });
 let forgotArm=0;
 $('lockForgot').addEventListener('click',e=>{
-  if(!forgotArm){forgotArm=1;$('lockErr').textContent='Sans le code, les données ne peuvent pas être récupérées. Touche encore « Code oublié ? » pour TOUT effacer et repartir de zéro (tu pourras restaurer un code de sauvegarde).';setTimeout(()=>{forgotArm=0},8000);return}
+  if(!forgotArm){forgotArm=1;$('lockErr').textContent='Sans le code, les données ne peuvent pas être récupérées. Touche encore « Code oublié ? » pour TOUT effacer et repartir de zéro (tu pourras restaurer une sauvegarde).';setTimeout(()=>{forgotArm=0},8000);return}
   try{localStorage.removeItem(ENC);localStorage.removeItem(KEY)}catch(x){}location.reload();
 });
 
 
 /* ---------- Idées pour l'appli ---------- */
-const APPV='7';
+const APPV='8';
 function ideaMsg(){
   const t=$('ideaTxt').value.trim();if(!t)return null;
   const d=new Date();
